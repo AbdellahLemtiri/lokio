@@ -1,0 +1,12 @@
+spring:
+  liquibase:
+    enabled: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:bG9raW8tdGVzdC1qd3Qtc2VjcmV0LWtleS1taW5pbXVtLTI1Ni1iaXRzLXRlc3Q=}
+  security:
+    cookie-secure: false
