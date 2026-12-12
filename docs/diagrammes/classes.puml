@@ -1,0 +1,201 @@
+@startuml Lokio_MVP_Class_Diagram
+
+title Lokio — Diagramme de classes du MVP (Entités)
+
+top to bottom direction
+hide circle
+hide empty methods
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #F8FAFC
+skinparam classBorderColor #475569
+skinparam ArrowColor #475569
+skinparam noteBackgroundColor #FFF7ED
+skinparam noteBorderColor #C2410C
+
+    enum RoleAppartenance {
+        RESPONSABLE
+        MAGASINIER
+    }
+
+    class Organisation {
+        id : UUID
+        nom : String
+        devise : String = "MAD"
+        fuseauHoraire : String = "Africa/Casablanca"
+        actif : boolean
+        creeLe : Instant
+    }
+
+    class Utilisateur {
+        id : UUID
+        email : String
+        motDePasseHash : String
+        nomComplet : String
+        actif : boolean
+        creeLe : Instant
+    }
+
+    class Appartenance {
+        id : UUID
+        role : RoleAppartenance
+        actif : boolean
+        creeLe : Instant
+    }
+
+    class RefreshToken {
+        id : UUID
+        tokenHash : String
+        expireLe : Instant
+        revoqueLe : Instant [0..1]
+        creeLe : Instant
+    }
+
+
+    class Client {
+        id : UUID
+        reference : String
+        nomCommercial : String
+        contactProfessionnel : String
+        actif : boolean
+        creeLe : Instant
+    }
+
+    class Materiel {
+        id : UUID
+        sku : String
+        nom : String
+        description : String
+        tarifJournalier : BigDecimal
+        stockDisponiblePhysique : int
+        stockChezClient : int
+        stockBloque : int
+        actif : boolean
+        version : Long
+    }
+    enum StatutLocation {
+        BROUILLON
+        CONFIRMEE
+        EN_COURS
+        CLOTUREE
+        ANNULEE
+    }
+
+    enum TypeMouvement {
+        ENTREE_INITIALE
+        AJUSTEMENT_ENTREE
+        AJUSTEMENT_SORTIE
+        SORTIE
+        RETOUR_BON
+        RETOUR_ENDOMMAGE
+    }
+
+    class Location {
+        id : UUID
+        referenceCommande : String
+        debutPrevu : Instant
+        finPrevue : Instant
+        statut : StatutLocation
+        notes : String
+        version : Long
+        creeParId : UUID
+        creeLe : Instant
+        confirmeeLe : Instant [0..1]
+        clotureeLe : Instant [0..1]
+    }
+
+    class LigneLocation {
+        id : UUID
+        quantiteCommandee : int
+        tarifJournalierFige : BigDecimal [0..1]
+        quantiteSortie : int
+        quantiteRetourneeBonne : int
+        quantiteRetourneeEndommagee : int
+    }
+
+    class MouvementStock {
+        id : UUID
+        typeMouvement : TypeMouvement
+        quantite : int
+        quantiteRestanteLot : int [0..1]
+        dateEffective : Instant
+        enregistreParId : UUID
+        enregistreLe : Instant
+        motif : String
+    }
+
+    class AffectationRetour {
+        id : UUID
+        quantiteAffectee : int
+        joursFactures : int
+        montantLigneCalcule : BigDecimal
+    }
+
+    class Decompte {
+        id : UUID
+        devise : String
+        montantTotal : BigDecimal
+        mentionNonFiscale : String
+        clotureParId : UUID
+        genereLe : Instant
+    }
+
+
+    class CleIdempotence <<Technique>> {
+        id : UUID
+        cle : String
+        operation : String
+        hashRequete : String
+        statutHttp : int
+        reponseJson : String
+        expireLe : Instant
+    }
+
+
+' --- Relations Identity ---
+Organisation "1" -- "0..*" Appartenance : regroupe >
+Utilisateur "1" -- "0..*" Appartenance : possède >
+Appartenance "1" -- "0..*" RefreshToken : détient >
+
+' --- Relations Multi-tenant ---
+Organisation "1" -- "0..*" Client : gère >
+Organisation "1" -- "0..*" Materiel : détient >
+Organisation "1" -- "0..*" Location : porte >
+Organisation "1" -- "0..*" CleIdempotence : rattache >
+
+' --- Relations Métier Rental / Catalog ---
+Client "1" -- "0..*" Location : passe >
+Location "1" *-- "0..*" LigneLocation : contient >
+Location "1" *-- "0..1" Decompte : génère >
+Materiel "1" -- "0..*" LigneLocation : figure dans >
+Materiel "1" -- "0..*" MouvementStock : historique >
+LigneLocation "0..1" -- "0..*" MouvementStock : trace >
+
+MouvementStock "1" *-- "0..*" AffectationRetour : mouvementRetour >
+MouvementStock "1" -- "0..*" AffectationRetour : lotSortie (FIFO) >
+
+' --- Notes essentielles ---
+note right of Location
+    BROUILLON : 0..* lignes, sans réservation.
+    CONFIRMEE : exige >= 1 ligne et fige le tarif.
+end note
+
+note right of MouvementStock
+    Sortie / retour : rattaché à une LigneLocation.
+    Entrée initiale / ajustement : directement sur Materiel.
+end note
+
+note bottom of CleIdempotence
+    Unique par (organisation, opération, clé).
+    Même hash -> rejoue la réponse ; hash différent -> 409.
+end note
+
+legend bottom
+    |= Règles de persistance & Isolation |
+    | Appartenance unique par (Organisation, Utilisateur). SKU unique par Organisation. |
+    | Isolation multi-tenant (organisation_id) appliquée en base pour empêcher tout croisement. |
+    | creeParId, enregistreParId et clotureParId référencent l'Appartenance actrice (audit). |
+endlegend
+
+@enduml
